@@ -35,9 +35,16 @@ def anchors(path):
     return out
 
 
+GITHUB = "https://github.com/r3n3x/walletcheck/blob/main/"
+
+
 def links(path):
-    return [m for m in re.findall(r"\]\(([^)\s]+)\)", prose(read(path)))
-            if not re.match(r"(https?:|mailto:)", m)]
+    """Links to files of this repository, as paths relative to `path`. The README is also the PyPI
+    project page, where relative links don't work, so it links to its own files on GitHub."""
+    found = re.findall(r"\]\(([^)\s]+)\)", prose(read(path)))
+    if os.path.basename(path) == "README.md":
+        found = [m[len(GITHUB):] if m.startswith(GITHUB) else m for m in found]
+    return [m for m in found if not re.match(r"(https?:|mailto:)", m)]
 
 
 def test_docs_were_found():
@@ -61,6 +68,13 @@ def test_relative_links_and_anchors_resolve(path):
     assert not broken, broken
 
 
+def test_readme_links_work_on_pypi():
+    """No relative file links in the README: on the PyPI project page they would be dead."""
+    found = re.findall(r"\]\(([^)\s]+)\)", prose(read(os.path.join(ROOT, "README.md"))))
+    assert len([m for m in found if m.startswith(GITHUB)]) >= 15
+    assert not [m for m in found if not re.match(r"(https?://|#)", m)]
+
+
 def test_readme_keeps_its_section_anchors():
     assert not [a for a in README_ANCHORS if a not in anchors(os.path.join(ROOT, "README.md"))]
 
@@ -69,6 +83,7 @@ def test_readme_starts_with_the_quick_start():
     """The first screen: what it is, then how to run it, before any reference material."""
     head = read(os.path.join(ROOT, "README.md")).split("## Features")[0]
     for needed in ("## Quick start", "walletcheck selftest", "walletcheck scan", "walletcheck derive",
-                   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"):
+                   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+                   "pip install walletcheck\n"):
         assert needed in head, needed
     assert len(head.splitlines()) <= 40

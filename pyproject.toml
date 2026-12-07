@@ -10,12 +10,21 @@ readme = "README.md"
 requires-python = ">=3.10,<3.14"
 license = "Unlicense"
 license-files = ["LICENSE"]
-keywords = ["bitcoin", "ethereum", "bip39", "electrum", "xpub", "wallet", "recovery", "balance"]
+authors = [{ name = "r3n3x" }]
+keywords = ["bitcoin", "ethereum", "bip39", "electrum", "xpub", "seed-phrase", "wallet", "recovery", "balance",
+            "erc20", "offline", "privacy", "cli"]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: End Users/Desktop",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial",
     "Topic :: Security :: Cryptography",
     "Topic :: Utilities",
 ]
@@ -32,6 +41,8 @@ sweep = [
 ]
 test = [
     "pytest>=7",
+    "build>=1.2",          # tests/test_packaging.py builds the wheel and sdist
+    "setuptools>=77",
     "embit>=0.8",
     "eth-account>=0.10",
     "monero>=1.1",
@@ -44,7 +55,11 @@ walletcheck = "walletcheck:main"
 
 [project.urls]
 Homepage = "https://github.com/r3n3x/walletcheck"
+Source = "https://github.com/r3n3x/walletcheck"
+Documentation = "https://github.com/r3n3x/walletcheck/tree/main/docs"
+Changelog = "https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md"
 Issues = "https://github.com/r3n3x/walletcheck/issues"
+Security = "https://github.com/r3n3x/walletcheck/blob/main/SECURITY.md"
 
 [tool.setuptools]
 py-modules = ["walletcheck", "walletcheck_sweep"]

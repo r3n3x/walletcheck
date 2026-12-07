@@ -65,5 +65,27 @@ agree to dedicate it to the public domain under the same terms.
 
 Between releases, describe every user-facing change under `## Unreleased` at the top of `CHANGELOG.md`.
 
-To release: bump `__version__` in `walletcheck.py`, rename `## Unreleased` to the new version with its
-date, and keep the README's "Current version" line in sync. The tests fail if the three disagree.
+To release (maintainer only):
+
+1. In a pull request: bump `__version__` in `walletcheck.py`, rename `## Unreleased` to the new version
+   with its date, and update the README's "Current version" line. The tests fail if the three disagree.
+   Merge it.
+2. Tag the merged commit and push the tag:
+
+   ```bash
+   git checkout main && git pull
+   git tag v1.3.1 && git push origin v1.3.1        # use the new version number
+   ```
+
+3. The tag starts the [`release` workflow](.github/workflows/release.yml). It runs the tests, checks that
+   the tag matches `__version__` and is on `main`, builds the package and tries it in a clean
+   environment. Then it **waits for approval**: on GitHub open Actions, the `release` run, "Review
+   deployments", tick `pypi` and approve.
+4. After the upload, the workflow installs the new version from PyPI and runs `walletcheck selftest`.
+
+A version can be uploaded to PyPI only once, and it can't be replaced. To rehearse, start the `release`
+workflow by hand (Actions, `release`, "Run workflow"): it publishes a throwaway `X.Y.Z.devN` version to
+[TestPyPI](https://test.pypi.org/project/walletcheck/) and installs it from there.
+
+Uploads use PyPI Trusted Publishing: PyPI trusts this repository's `release.yml` in the `pypi`
+environment. There is no API token to store, leak or rotate.
