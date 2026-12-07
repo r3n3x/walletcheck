@@ -1,0 +1,15 @@
+# Keeps the pinned GitHub Actions up to date (they are pinned to commit hashes in release.yml).
+# The Python lockfiles are refreshed by hand, see CONTRIBUTING.md: they are resolved for all
+# supported Python versions at once, which Dependabot would not reproduce. The `audit` workflow
+# reports pinned dependencies with known vulnerabilities.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

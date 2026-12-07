@@ -9,6 +9,11 @@ Please **do not open a public issue** for security problems. Report privately vi
 
 Include what you found, how to reproduce it, and the impact. **Never include real secrets**; use test vectors or throwaway keys.
 
+## Verifying a release
+
+How to check that a package is the one built in public from this repository, and that it contains
+exactly the published code: [docs/VERIFY.md](docs/VERIFY.md).
+
 ## In scope
 
 - Any path by which a seed, private key, passphrase or xprv could be printed, written to disk, logged, or sent over the network.

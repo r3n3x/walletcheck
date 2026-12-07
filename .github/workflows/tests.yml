@@ -30,3 +30,31 @@ jobs:
         run: walletcheck selftest
       - name: Test suite (offline, no network lookups)
         run: pytest -q
+
+  locked-install:
+    name: hash-pinned install
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.12"}
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install every dependency from the lockfiles, each file checked against its hash
+        run: |
+          for lock in requirements-lock.txt requirements-sweep-lock.txt; do
+            python -m venv "venv-$lock"
+            "venv-$lock/bin/pip" install --require-hashes -r "$lock"
+            "venv-$lock/bin/pip" install --no-deps .
+            "venv-$lock/bin/pip" check
+            "venv-$lock/bin/walletcheck" selftest
+          done
+          venv-requirements-sweep-lock.txt/bin/python -c "import walletcheck_sweep"

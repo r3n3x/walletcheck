@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Verify a release:** new guide `docs/VERIFY.md`. It shows how to compare the package on PyPI with
+  the tagged source, and how to check the build provenance and the checksums.
+- **Hash-pinned installs:** two lockfiles, `requirements-lock.txt` and `requirements-sweep-lock.txt`,
+  pin every direct and indirect dependency with SHA-256 hashes, for Python 3.10 to 3.13. They are
+  installed and run on every change and checked twice a month for known vulnerabilities.
+- **GitHub Releases:** from the next version on, the release workflow attaches the wheel, the sdist,
+  `SHA256SUMS` and ready-to-use hash-pinned requirements files to a GitHub Release, and records build
+  provenance on GitHub in addition to PyPI.
+- Dependabot keeps the pinned GitHub Actions current.
+
 ## 1.3.1 - 2026-12-08
 
 No change in how walletcheck itself behaves. This release is about installing and reading.
