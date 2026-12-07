@@ -1,7 +1,11 @@
 name: tests
 
+# Branch pushes are tested through their pull request. Testing them on push as well doubled the
+# jobs and left macOS jobs waiting for a runner until they were cancelled.
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:

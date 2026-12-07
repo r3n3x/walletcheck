@@ -1,7 +1,8 @@
 # walletcheck
 
 [![tests](https://github.com/r3n3x/walletcheck/actions/workflows/tests.yml/badge.svg)](https://github.com/r3n3x/walletcheck/actions/workflows/tests.yml)
-[![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue.svg)](LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/walletcheck.svg)](https://pypi.org/project/walletcheck/)
+[![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue.svg)](https://github.com/r3n3x/walletcheck/blob/main/LICENSE)
 
 **Find out whether old seed phrases, private keys or xpubs still hold funds, without your secrets ever leaving your computer. Optionally, move what you find to a new wallet.**
 
@@ -18,22 +19,22 @@ You are tidying up old notes and find a seed phrase, a WIF key or an xpub. Does 
 ```bash
 python3 -m venv ~/walletcheck-venv         # needs Python 3.10-3.13
 source ~/walletcheck-venv/bin/activate
-pip install "walletcheck @ git+https://github.com/r3n3x/walletcheck.git"
+pip install walletcheck
 walletcheck selftest                       # must end with SELFTEST PASSED
 walletcheck scan                           # paste seeds/keys into a hidden prompt
 ```
 
 - **Try it safely first** with the public test seed `abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about`. It is publicly known and heavily used by testers, so results appear in sections [1] and [2].
-- **Offline first:** `walletcheck derive` turns your secrets into public addresses **without any network access**. Look at `addresses.csv`, then let `walletcheck check` look up only those addresses, on another computer if you like. See [derive and check](docs/USAGE.md#derive-and-check-fixed-count-mode).
-- **Don't trust, verify:** the code is two readable files, `walletcheck.py` and `walletcheck_sweep.py`. Read them before you run them ([install from a local copy](docs/INSTALL.md)), run `walletcheck selftest`, and see the [Security model](#security-model).
+- **Offline first:** `walletcheck derive` turns your secrets into public addresses **without any network access**. Look at `addresses.csv`, then let `walletcheck check` look up only those addresses, on another computer if you like. See [derive and check](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md#derive-and-check-fixed-count-mode).
+- **Don't trust, verify:** the code is two readable files, `walletcheck.py` and `walletcheck_sweep.py`. Read them before you run them ([install from a local copy](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md)), run `walletcheck selftest`, and see the [Security model](#security-model).
 - **macOS:** the built-in `python3` is too old. Run `brew install python@3.13` and use `python3.13` in the first line. Details: [Install](#install).
-- **Next time:** open a terminal and run the `source` line again, or set up an [alias](docs/INSTALL.md#run-it-as-plain-walletcheck).
+- **Next time:** open a terminal and run the `source` line again, or set up an [alias](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md#run-it-as-plain-walletcheck).
 
-Current version: **1.3.0** ([changelog](CHANGELOG.md)). Check yours with `walletcheck --version`.
+Current version: **1.3.1** ([changelog](https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md)). Check yours with `walletcheck --version`.
 
 **Contents:** [Quick start](#quick-start) · [Features](#features) · [What is checked](#what-is-checked) · [Install](#install) · [Commands](#commands) · [Input formats](#input-formats) · [Reading the results](#reading-the-results) · [Adaptive scan](#how-the-adaptive-scan-works) · [Token lists](#token-lists) · [Sweeping funds](#sweeping-funds-optional) · [Security model](#security-model) · [Limitations](#limitations) · [Verification](#verification)
 
-**Guides:** [Installing and updating](docs/INSTALL.md) · [Using walletcheck](docs/USAGE.md) · [Token lists](docs/TOKENS.md) · [Sweeping funds](docs/SWEEP.md)
+**Guides:** [Installing and updating](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md) · [Using walletcheck](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md) · [Token lists](https://github.com/r3n3x/walletcheck/blob/main/docs/TOKENS.md) · [Sweeping funds](https://github.com/r3n3x/walletcheck/blob/main/docs/SWEEP.md)
 
 ## Features
 
@@ -58,7 +59,7 @@ Current version: **1.3.0** ([changelog](CHANGELOG.md)). Check yours with `wallet
 | **Firo** (transparent `a…`) | BIP44 coin 136 | Firo Insight explorer | ✅ confirmed balance | – |
 | **Monero** | Primary address only | none (see [Limitations](#limitations)) | – derived offline only | – |
 
-**Tokens checked** (built-in list, [`walletcheck_tokens/tokens.csv`](walletcheck_tokens/tokens.csv)):
+**Tokens checked** (built-in list, [`walletcheck_tokens/tokens.csv`](https://github.com/r3n3x/walletcheck/blob/main/walletcheck_tokens/tokens.csv)):
 
 | Chain | Tokens |
 |---|---|
@@ -70,7 +71,7 @@ Current version: **1.3.0** ([changelog](CHANGELOG.md)). Check yours with `wallet
 | BNB Chain | USDT, USDC (Binance-bridged, 18 decimals) |
 | Avalanche | USDC, USDT, USDC.e, USDT.e |
 
-Missing a token? Add it to your own [personal token list](docs/TOKENS.md).
+Missing a token? Add it to your own [personal token list](https://github.com/r3n3x/walletcheck/blob/main/docs/TOKENS.md).
 
 ## Install
 
@@ -78,15 +79,17 @@ Requires **Python 3.10-3.13** (3.14 is not supported yet).
 
 ```bash
 python3.13 -m venv ~/walletcheck-venv
-~/walletcheck-venv/bin/pip install "walletcheck[sweep] @ git+https://github.com/r3n3x/walletcheck.git"
+~/walletcheck-venv/bin/pip install "walletcheck[sweep]"
 ~/walletcheck-venv/bin/walletcheck selftest       # should end with SELFTEST PASSED
 ```
 
 Leave out `[sweep]` if you only want to check balances. `[sweep]` adds the two signing libraries that `walletcheck sweep` needs: embit and eth-account.
 
-The full guide, [Installing and updating](docs/INSTALL.md), covers:
+The package on [PyPI](https://pypi.org/project/walletcheck/) is built from the tagged source by a public [GitHub Actions workflow](https://github.com/r3n3x/walletcheck/blob/main/.github/workflows/release.yml) and uploaded by that workflow through PyPI Trusted Publishing. No upload password or token is stored anywhere, and each upload waits for the maintainer's approval.
+
+The full guide, [Installing and updating](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md), covers:
 - macOS with Homebrew, Linux and Windows;
-- installing from a local copy of the code, so you can read it before you run it;
+- installing from a local copy of the code, so you can read it before you run it, or straight from GitHub;
 - running it as plain `walletcheck` (alias);
 - updating, and troubleshooting (`pip: command not found`, "externally-managed-environment", `git pull` conflicts).
 
@@ -103,7 +106,7 @@ The full guide, [Installing and updating](docs/INSTALL.md), covers:
 
 All commands accept `-v` (verbose: every address and its result) or `-q` (quiet: results only). `walletcheck <command> --help` lists everything.
 
-Every option, with defaults and examples: [Using walletcheck](docs/USAGE.md#commands).
+Every option, with defaults and examples: [Using walletcheck](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md#commands).
 
 ## Input formats
 
@@ -114,7 +117,7 @@ One item per prompt, or one per line in a file:
 - **Single keys:** WIF and hex private keys, hex public keys.
 - **Addresses:** plain Bitcoin and EVM addresses.
 
-Seed phrases that fail validation are rejected with a reason, and your words are never printed. The table with an example for each format and the addresses it leads to: [Input formats](docs/USAGE.md#input-formats).
+Seed phrases that fail validation are rejected with a reason, and your words are never printed. The table with an example for each format and the addresses it leads to: [Input formats](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md#input-formats).
 
 ## Reading the results
 
@@ -126,23 +129,23 @@ Seed phrases that fail validation are rejected with a reason, and your words are
 | `[4] UNKNOWN` | A lookup failed, so these lines were **not** fully checked. Re-run them. Failed lookups are never shown as empty. |
 | `[5] MONERO` | Monero address derived offline, with instructions to check it on your own node. |
 
-`scan` and `check` also save `addresses.csv` and `balances.csv`, both containing **public data only**. `sweep` writes no files. Real sample output: [Reading the results](docs/USAGE.md#reading-the-results).
+`scan` and `check` also save `addresses.csv` and `balances.csv`, both containing **public data only**. `sweep` writes no files. Real sample output: [Reading the results](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md#reading-the-results).
 
 ## How the adaptive scan works
 
 Wallets hand out addresses in order, so once several unused addresses follow the last used one, there is nothing further to find. `scan` always checks the first 10 addresses per Bitcoin chain (5 per EVM path scheme) and only goes deeper, into change addresses and further accounts, where it finds activity. An unused seed costs 74 lookups.
 
-**Trade-off:** the default gap of 3 is tighter than the wallet standard of 20. For a thorough check use `--gap 20`. The rules and lookup costs: [How the adaptive scan works](docs/USAGE.md#how-the-adaptive-scan-works).
+**Trade-off:** the default gap of 3 is tighter than the wallet standard of 20. For a thorough check use `--gap 20`. The rules and lookup costs: [How the adaptive scan works](https://github.com/r3n3x/walletcheck/blob/main/docs/USAGE.md#how-the-adaptive-scan-works).
 
 ## Token lists
 
 walletcheck asks each chain only for the balances of **listed token contracts**, matched by contract address. Airdropped spam tokens and look-alike fakes therefore never show up as balances.
 
-- **Built-in list:** [`walletcheck_tokens/tokens.csv`](walletcheck_tokens/tokens.csv), cross-checked against CoinGecko and re-verified on-chain on the 1st and 15th of every month.
+- **Built-in list:** [`walletcheck_tokens/tokens.csv`](https://github.com/r3n3x/walletcheck/blob/main/walletcheck_tokens/tokens.csv), cross-checked against CoinGecko and re-verified on-chain on the 1st and 15th of every month.
 - **Personal list:** put your own tokens into `~/.config/walletcheck/tokens.csv`. It is loaded automatically.
 - `walletcheck tokens` lists what is checked; `walletcheck tokens --verify` checks every contract on-chain.
 
-File format, rules and an example: [Token lists](docs/TOKENS.md).
+File format, rules and an example: [Token lists](https://github.com/r3n3x/walletcheck/blob/main/docs/TOKENS.md).
 
 ## Sweeping funds (optional)
 
@@ -154,7 +157,7 @@ File format, rules and an example: [Token lists](docs/TOKENS.md).
 
 > ⚠️ **Transactions can't be reversed.** Double-check the destination, and sweep a small amount first. Mature wallets also offer sweeping: for large amounts, consider Electrum or Sparrow (Bitcoin) or importing the key into Rabby or MetaMask (EVM).
 
-The steps, fee targets, safety checks and what is skipped: [Sweeping funds](docs/SWEEP.md).
+The steps, fee targets, safety checks and what is skipped: [Sweeping funds](https://github.com/r3n3x/walletcheck/blob/main/docs/SWEEP.md).
 
 ## Security model
 
@@ -176,7 +179,7 @@ The steps, fee targets, safety checks and what is skipped: [Sweeping funds](docs
 - **Your computer:** malware or a compromised Python environment can read anything you paste. Read the code: `walletcheck.py` (scanning) and `walletcheck_sweep.py` (sweeping).
 - **Past exposure:** keys that sat in plain-text notes should be treated as exposed. **If you find funds, move them to a fresh wallet.**
 
-Details and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
+Details and how to report vulnerabilities: [SECURITY.md](https://github.com/r3n3x/walletcheck/blob/main/SECURITY.md).
 
 ## Limitations
 
@@ -223,12 +226,12 @@ It runs on Linux and macOS for Python 3.10-3.13 on every push. A separate job re
 
 ## Contributing
 
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome; see [CONTRIBUTING.md](https://github.com/r3n3x/walletcheck/blob/main/CONTRIBUTING.md).
 
-**Never post real seeds or keys in issues.** Report security problems privately as described in [SECURITY.md](SECURITY.md).
+**Never post real seeds or keys in issues.** Report security problems privately as described in [SECURITY.md](https://github.com/r3n3x/walletcheck/blob/main/SECURITY.md).
 
 ## License
 
-Public domain via [The Unlicense](LICENSE): free for any personal or commercial use, no conditions.
+Public domain via [The Unlicense](https://github.com/r3n3x/walletcheck/blob/main/LICENSE): free for any personal or commercial use, no conditions.
 
 **No warranty.** `scan`, `derive` and `check` only read public blockchain data. `sweep` moves funds, irreversibly, after your confirmation. You use this tool at your own risk. Not financial advice.

@@ -43,7 +43,7 @@ import sys
 import time
 import unicodedata
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 # Output verbosity: 0 = quiet (results only), 1 = normal, 2 = verbose (every address)
 VERBOSITY = 1

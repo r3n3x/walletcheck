@@ -1,12 +1,23 @@
 # Changelog
 
-## Unreleased
+## 1.3.1 - 2026-12-08
 
+No change in how walletcheck itself behaves. This release is about installing and reading.
+
+- **Now on PyPI:** `pip install walletcheck`, or `pip install "walletcheck[sweep]"` with the sweep
+  feature. Installing from GitHub or from a local copy keeps working.
+- **Releases are built in the open.** A GitHub Actions workflow tests the code, builds the package from
+  the tagged source, installs the built package into a clean environment and runs it, and uploads it
+  with PyPI Trusted Publishing. No upload password or token is stored anywhere, and every upload waits
+  for the maintainer's approval.
+- Tests build the package and check its contents: the code and the built-in token list are identical
+  to the repository, nothing else is shipped, and the runtime dependencies are exactly the two
+  documented ones.
 - **README restructured for first-time readers.** The quick start, the offline-first `derive` then
   `check` flow and "read the code" now come first; the README shrank from 495 to about 230 lines.
   Nothing was removed: the detailed install and update guide, all command options, input formats,
   sample output, token list rules and sweep internals moved to `docs/` (INSTALL, USAGE, TOKENS, SWEEP).
-  All README section links keep working. No change in behaviour.
+  All README section links keep working.
 - Tests check that every relative link and section anchor in the documentation resolves.
 
 ## 1.3.0 - 2026-10-29
