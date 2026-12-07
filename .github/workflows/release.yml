@@ -259,8 +259,11 @@ jobs:
             assets/*.tar.gz
       - name: Check the provenance the way a user would
         run: |
+          # built by this workflow, from exactly this tag (or branch, for a rehearsal)
           for f in assets/*.whl assets/*.tar.gz; do
-            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            echo "provenance verified: $f"
           done
       - name: Draft the GitHub Release (the maintainer reviews and publishes it)
         if: github.ref_type == 'tag'

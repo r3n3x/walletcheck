@@ -55,7 +55,8 @@ def test_github_releases_are_only_drafted_and_only_after_an_upload():
     assert "--verify-tag" in creates[0] and "if: github.ref_type == 'tag'" in job
     assert "RELEASE_NOTES.md " not in job.replace("--notes-file assets/RELEASE_NOTES.md ", "")   # notes are text, not a file
     assert "gh release delete" in job.split("Rehearsal")[1]                 # rehearsal drafts are removed
-    assert "gh attestation verify" in job
+    assert re.search(r'gh attestation verify "\$f" --repo "\$GITHUB_REPOSITORY" --source-ref "\$GITHUB_REF" \\\n'
+                     r'\s+--signer-workflow "\$GITHUB_REPOSITORY/.github/workflows/release.yml"', job)
 
 
 def test_real_upload_needs_a_version_tag_tests_and_the_protected_environment():

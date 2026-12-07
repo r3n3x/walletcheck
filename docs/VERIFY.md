@@ -79,14 +79,17 @@ c65e95c46f12cc173af8b87ff666cab6077d7b2e377013d85940507f8c78948b  walletcheck-1.
 
 ## 4. Build provenance on GitHub
 
-For releases after 1.3.1, GitHub also stores build provenance. Check a downloaded file with the [GitHub CLI](https://cli.github.com) (version 2.49 or newer):
+For releases after 1.3.1, GitHub also stores build provenance. Check a downloaded file with a current [GitHub CLI](https://cli.github.com):
 
 ```bash
 gh attestation verify walletcheck-X.Y.Z-py3-none-any.whl --repo r3n3x/walletcheck \
-    --signer-workflow r3n3x/walletcheck/.github/workflows/release.yml
+    --signer-workflow r3n3x/walletcheck/.github/workflows/release.yml \
+    --source-ref refs/tags/vX.Y.Z
 ```
 
-The release workflow runs this same command on every file before it prepares the release.
+The command ends without an error if the file was built by this repository's release workflow from exactly that tag. For any other file, or a file that was changed afterwards, it stops with an error. `--source-ref` matters: it ties the file to the release tag, so a test build from a branch can't pass as a release.
+
+The release workflow runs this same check on every file before it prepares the release.
 
 ## 5. Install with every dependency pinned by hash
 
