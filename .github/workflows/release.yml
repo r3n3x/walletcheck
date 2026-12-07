@@ -14,7 +14,6 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    branches: [feat/pypi-release]     # TEMPORARY: rehearsal from the pull request branch
 
 permissions:
   contents: read

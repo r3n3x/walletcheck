@@ -220,7 +220,9 @@ The test suite covers:
   - endpoints that lie about amounts;
   - EVM sweeps of native coins and OpenZeppelin ERC20 tokens, end to end on an in-process Ethereum chain;
   - the interactive flow;
-- token lists: the built-in list's format and checksums, the personal list loader and its validation, and on-chain verification (mocked).
+- token lists: the built-in list's format and checksums, the personal list loader and its validation, and on-chain verification (mocked);
+- packaging: the built package contains exactly the code and token list of this repository, with only the documented dependencies;
+- documentation: every link and section anchor resolves.
 
 It runs on Linux and macOS for Python 3.10-3.13 on every push. A separate job re-verifies every built-in token contract on-chain on the 1st and 15th of every month.
 
