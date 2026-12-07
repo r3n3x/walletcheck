@@ -149,10 +149,11 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv venv
-          for i in 1 2 3 4 5 6 7 8 9 10; do      # a new upload takes a moment to appear in the index
-            venv/bin/pip install --index-url https://test.pypi.org/simple/ --no-deps "walletcheck==$VERSION" && break
+          for i in $(seq 1 45); do               # a new upload can take minutes to appear in the index
+            venv/bin/pip install --no-cache-dir --index-url https://test.pypi.org/simple/ --no-deps "walletcheck==$VERSION" && break
             sleep 20
           done
+          venv/bin/pip show walletcheck          # stops here if the upload never appeared
           # TestPyPI is not a safe source for dependencies: take those from the real PyPI
           venv/bin/python -c "from importlib.metadata import requires; print('\n'.join(r for r in requires('walletcheck') if 'extra ==' not in r))" > requirements.txt
           cat requirements.txt
@@ -170,7 +171,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv strict
-          strict/bin/pip install --require-hashes --extra-index-url https://test.pypi.org/simple/ \
+          strict/bin/pip install --no-cache-dir --require-hashes --extra-index-url https://test.pypi.org/simple/ \
             -r "release-assets/requirements-sweep-$VERSION.txt"
           strict/bin/pip check
           test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
@@ -207,10 +208,11 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv venv
-          for i in 1 2 3 4 5 6 7 8 9 10; do      # a new upload takes a moment to appear in the index
-            venv/bin/pip install "walletcheck[sweep]==$VERSION" && break
+          for i in $(seq 1 45); do               # a new upload can take minutes to appear in the index
+            venv/bin/pip install --no-cache-dir "walletcheck[sweep]==$VERSION" && break
             sleep 20
           done
+          venv/bin/pip show walletcheck          # stops here if the upload never appeared
           test "$(venv/bin/walletcheck --version)" = "walletcheck $VERSION"
           venv/bin/walletcheck selftest
           venv/bin/walletcheck tokens > tokens.txt
@@ -224,7 +226,7 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv strict
-          strict/bin/pip install --require-hashes -r "release-assets/requirements-sweep-$VERSION.txt"
+          strict/bin/pip install --no-cache-dir --require-hashes -r "release-assets/requirements-sweep-$VERSION.txt"
           strict/bin/pip check
           test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
           strict/bin/walletcheck selftest
@@ -270,10 +272,19 @@ jobs:
         if: github.ref_type != 'tag'
         run: |
           NAME="rehearsal-v$VERSION"
+          # rehearsal drafts never stay: remove this one when the step ends, and any left by a failed run
+          trap 'gh release delete "$NAME" --repo "$GITHUB_REPOSITORY" --yes || true' EXIT
+          gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isDraft \
+            --jq '.[] | select(.isDraft and (.tagName | startswith("rehearsal-v"))) | .tagName' > old.txt
+          while read -r OLD; do gh release delete "$OLD" --repo "$GITHUB_REPOSITORY" --yes; done < old.txt
           gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "REHEARSAL walletcheck $VERSION" --notes-file assets/RELEASE_NOTES.md \
             assets/*.whl assets/*.tar.gz assets/SHA256SUMS assets/requirements-*.txt
           gh release view "$NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,name,assets \
-            --jq '"draft=\(.isDraft) \(.name): \([.assets[].name] | join(", "))"' | tee view.txt
-          grep -q "^draft=true .*SHA256SUMS.*requirements-" view.txt
-          gh release delete "$NAME" --repo "$GITHUB_REPOSITORY" --yes
+            --jq '"draft=\(.isDraft) \(.name)", .assets[].name' | tee view.txt
+          grep -qx "draft=true REHEARSAL walletcheck $VERSION" view.txt
+          for f in SHA256SUMS "requirements-$VERSION.txt" "requirements-sweep-$VERSION.txt" \
+                   "walletcheck-$VERSION-py3-none-any.whl" "walletcheck-$VERSION.tar.gz"; do
+            grep -qxF "$f" view.txt
+          done
+          test "$(wc -l < view.txt)" -eq 6        # exactly these five files, and not the notes file
