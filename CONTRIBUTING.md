@@ -17,7 +17,7 @@ Thanks for helping! Bug reports, new chains/tokens, wallet path schemes and docu
 
 ## Development setup
 
-To just *use* walletcheck, follow [Install](README.md#install) in the README instead. For development:
+To just *use* walletcheck, follow [Installing and updating](docs/INSTALL.md) instead. For development:
 
 ```bash
 git clone https://github.com/r3n3x/walletcheck.git
@@ -33,7 +33,7 @@ The test suite runs fully offline. CI runs it on Linux and macOS for Python 3.10
 ## Adding a token
 
 Tokens live in `walletcheck_tokens/tokens.csv`, not in the code. For a token only you need, use a
-personal list instead (see "Token lists" in the README). For the built-in list:
+personal list instead (see [Token lists](docs/TOKENS.md)). For the built-in list:
 
 1. Add one row per chain. The `address` must be in EIP-55 checksum form.
 2. Fill `coingecko_id` (the coin's API id on CoinGecko) or `source` (a link to the issuer's official
@@ -63,5 +63,7 @@ agree to dedicate it to the public domain under the same terms.
 
 ## Releasing
 
-Bump `__version__` in `walletcheck.py`, move the changes into a dated section of `CHANGELOG.md`, and
-keep the README's "Current version" line in sync.
+Between releases, describe every user-facing change under `## Unreleased` at the top of `CHANGELOG.md`.
+
+To release: bump `__version__` in `walletcheck.py`, rename `## Unreleased` to the new version with its
+date, and keep the README's "Current version" line in sync. The tests fail if the three disagree.

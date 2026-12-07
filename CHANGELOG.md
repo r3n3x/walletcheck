@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **README restructured for first-time readers.** The quick start, the offline-first `derive` then
+  `check` flow and "read the code" now come first; the README shrank from 495 to about 230 lines.
+  Nothing was removed: the detailed install and update guide, all command options, input formats,
+  sample output, token list rules and sweep internals moved to `docs/` (INSTALL, USAGE, TOKENS, SWEEP).
+  All README section links keep working. No change in behaviour.
+- Tests check that every relative link and section anchor in the documentation resolves.
+
 ## 1.3.0 - 2026-10-29
 
 - **Token lists in two layers.** The built-in list moved from the code into
