@@ -31,4 +31,4 @@ jobs:
       - name: Every RPC endpoint answers and serves the right chain
         # A scan survives one dead endpoint per chain, so a dead one would otherwise go unnoticed.
         if: always()
-        run: python tools/check_endpoints.py || (sleep 120 && python tools/check_endpoints.py)
+        run: python tools/check_endpoints.py

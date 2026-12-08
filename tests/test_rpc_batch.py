@@ -11,6 +11,7 @@ CALLS = [("eth_getBalance", [f"0x{i:040x}", "latest"]) for i in range(8)]
 class Response:
     def __init__(self, data, status=200):
         self.data, self.status = data, status
+        self.status_code = status
 
     def raise_for_status(self):
         if self.status >= 400:
@@ -214,7 +215,43 @@ def test_health_check_verdicts(monkeypatch):
     endpoint(lambda p: Response({"error": "x"}))
     assert "unexpected answer" in C.check("u", 1)
 
+    endpoint(lambda p: Response("slow down", 429))
+    assert C.check("u", 1) == C.RATE_LIMITED                               # alive, but limiting us: a warning
+
     def unreachable(url, **_):
         raise C.requests.ConnectionError("no route")
     monkeypatch.setattr(C.requests, "post", unreachable)
     assert "ConnectionError" in C.check("u", 1)
+
+
+def test_health_check_exit_code(monkeypatch, capsys):
+    """A dead endpoint fails the check; one that only rate-limits the checking computer does not."""
+    C = load_checker()
+    monkeypatch.setattr(C.time, "sleep", lambda *_: None)
+    tries = []
+
+    def run(verdict_for):
+        def fake_check(url, expected):
+            tries.append(url)
+            return verdict_for(url)
+        monkeypatch.setattr(C, "check", fake_check)
+        with pytest.raises(SystemExit) as e:
+            C.main()
+        return e.value.code, capsys.readouterr().out
+
+    code, out = run(lambda url: "")
+    assert code == 0 and "No endpoint failed" in out and out.count("OK  ") == sum(len(c["rpcs"]) for c in W.EVM_CHAINS.values())
+    code, out = run(lambda url: C.RATE_LIMITED if "drpc" in url else "")
+    assert code == 0 and "WARN" in out and "rate-limit this computer" in out
+    tries.clear()
+    code, out = run(lambda url: "HTTPError: 525" if url == W.EVM_CHAINS["ethereum"]["rpcs"][1] else "")
+    assert code == 1 and "1 endpoint(s) failed" in out
+    assert tries.count(W.EVM_CHAINS["ethereum"]["rpcs"][1]) == 3            # tried three times before giving up
+
+
+def test_health_check_passes_once_the_endpoint_recovers(monkeypatch):
+    C = load_checker()
+    monkeypatch.setattr(C.time, "sleep", lambda *_: None)
+    answers = iter(["HTTPError: 503", ""])
+    monkeypatch.setattr(C, "check", lambda url, expected: next(answers))
+    assert C.check_patiently("u", 1) == ""
