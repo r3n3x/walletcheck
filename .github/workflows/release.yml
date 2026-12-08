@@ -186,8 +186,12 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv strict
-          strict/bin/pip install --no-cache-dir --require-hashes --extra-index-url https://test.pypi.org/simple/ \
-            -r "release-assets/requirements-sweep-$VERSION.txt"
+          for i in $(seq 1 45); do               # index servers can lag behind each other for a while
+            strict/bin/pip install --no-cache-dir --require-hashes --extra-index-url https://test.pypi.org/simple/ \
+              -r "release-assets/requirements-sweep-$VERSION.txt" && break
+            sleep 20
+          done
+          strict/bin/pip show walletcheck        # stops here if the install never succeeded
           strict/bin/pip check
           test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
           strict/bin/walletcheck selftest
@@ -241,7 +245,11 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv strict
-          strict/bin/pip install --no-cache-dir --require-hashes -r "release-assets/requirements-sweep-$VERSION.txt"
+          for i in $(seq 1 45); do               # index servers can lag behind each other for a while
+            strict/bin/pip install --no-cache-dir --require-hashes -r "release-assets/requirements-sweep-$VERSION.txt" && break
+            sleep 20
+          done
+          strict/bin/pip show walletcheck        # stops here if the install never succeeded
           strict/bin/pip check
           test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
           strict/bin/walletcheck selftest
