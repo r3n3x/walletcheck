@@ -1,13 +1,18 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 - 2026-12-08
 
+No change in how walletcheck itself behaves. This release makes every release verifiable.
+
+- **Signed releases:** release tags are signed with the maintainer's GPG key (fingerprint
+  `435C 9DFC E826 C466 69BF  0FBF 9987 82E5 F4BF D509`, public key in `docs/release-signing-key.asc`).
+  The release workflow refuses to build or publish from a tag that is not signed with that key.
 - **Verify a release:** new guide `docs/VERIFY.md`. It shows how to compare the package on PyPI with
-  the tagged source, and how to check the build provenance and the checksums.
+  the tagged source, and how to check the tag signature, the build provenance and the checksums.
 - **Hash-pinned installs:** two lockfiles, `requirements-lock.txt` and `requirements-sweep-lock.txt`,
   pin every direct and indirect dependency with SHA-256 hashes, for Python 3.10 to 3.13. They are
   installed and run on every change and checked twice a month for known vulnerabilities.
-- **GitHub Releases:** from the next version on, the release workflow attaches the wheel, the sdist,
+- **GitHub Releases:** the release workflow attaches the wheel, the sdist,
   `SHA256SUMS` and ready-to-use hash-pinned requirements files to a GitHub Release, and records build
   provenance on GitHub in addition to PyPI.
 - Dependabot keeps the pinned GitHub Actions current.

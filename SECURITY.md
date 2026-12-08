@@ -14,6 +14,12 @@ Include what you found, how to reproduce it, and the impact. **Never include rea
 How to check that a package is the one built in public from this repository, and that it contains
 exactly the published code: [docs/VERIFY.md](docs/VERIFY.md).
 
+Release tags from 1.4.0 on are signed with this GPG key ([public key](docs/release-signing-key.asc)):
+
+```
+435C 9DFC E826 C466 69BF  0FBF 9987 82E5 F4BF D509
+```
+
 ## In scope
 
 - Any path by which a seed, private key, passphrase or xprv could be printed, written to disk, logged, or sent over the network.

@@ -79,5 +79,6 @@ def test_rehearsals_never_reach_the_real_index():
 
 def test_triggers():
     head = workflow().split("\njobs:\n", 1)[0]
-    assert re.search(r'^on:\n  pull_request:\n  workflow_dispatch:\n  push:\n    tags: \["v\*"\]\n', head, re.M)
+    assert re.search(r'^on:\n  pull_request:\n  workflow_dispatch:\n    inputs:\n      signed_tag:\n(?:        .*\n)+'
+                     r'  push:\n    tags: \["v\*"\]\n', head, re.M)
     assert "branches" not in head and "pull_request_target" not in head and "schedule" not in head
