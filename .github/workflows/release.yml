@@ -6,13 +6,19 @@ name: release
 #
 #   pull request         build and test the package, never publish
 #   manual run           rehearsal: publish X.Y.Z.devN to TestPyPI, attest it, try the release draft
-#   version tag vX.Y.Z   publish to PyPI after the maintainer approves the "pypi" environment,
-#                        then attest the files and prepare a draft GitHub Release with checksums
+#   version tag vX.Y.Z   only if the tag is signed with the release key: publish to PyPI after the
+#                        maintainer approves the "pypi" environment, then attest the files and
+#                        prepare a draft GitHub Release with checksums
 #
 # Every action is pinned to a full commit hash, so a moved tag can't change what runs here.
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      signed_tag:
+        description: "Rehearsal only: also check the signature of this existing tag"
+        required: false
+        type: string
   push:
     tags: ["v*"]
 
@@ -78,6 +84,15 @@ jobs:
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::the tagged commit is not on main"; exit 1
           fi
+
+      - name: A version tag must be signed with the release key
+        if: github.ref_type == 'tag' || inputs.signed_tag != ''
+        env:
+          TAG: ${{ inputs.signed_tag || github.ref_name }}
+        run: |
+          # fetch the tag object itself: a checkout may hold only the commit that the tag points to
+          git fetch --force --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          bash tools/verify_tag.sh "$TAG" docs/release-signing-key.asc 435C9DFCE826C46669BF0FBF998782E5F4BFD509
 
       - name: Build the sdist and the wheel
         run: |

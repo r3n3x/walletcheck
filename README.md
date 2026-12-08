@@ -30,7 +30,7 @@ walletcheck scan                           # paste seeds/keys into a hidden prom
 - **macOS:** the built-in `python3` is too old. Run `brew install python@3.13` and use `python3.13` in the first line. Details: [Install](#install).
 - **Next time:** open a terminal and run the `source` line again, or set up an [alias](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md#run-it-as-plain-walletcheck).
 
-Current version: **1.3.1** ([changelog](https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md)). Check yours with `walletcheck --version`.
+Current version: **1.4.0** ([changelog](https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md)). Check yours with `walletcheck --version`.
 
 **Contents:** [Quick start](#quick-start) · [Features](#features) · [What is checked](#what-is-checked) · [Install](#install) · [Commands](#commands) · [Input formats](#input-formats) · [Reading the results](#reading-the-results) · [Adaptive scan](#how-the-adaptive-scan-works) · [Token lists](#token-lists) · [Sweeping funds](#sweeping-funds-optional) · [Security model](#security-model) · [Limitations](#limitations) · [Verification](#verification)
 
@@ -85,7 +85,7 @@ python3.13 -m venv ~/walletcheck-venv
 
 Leave out `[sweep]` if you only want to check balances. `[sweep]` adds the two signing libraries that `walletcheck sweep` needs: embit and eth-account.
 
-The package on [PyPI](https://pypi.org/project/walletcheck/) is built from the tagged source by a public [GitHub Actions workflow](https://github.com/r3n3x/walletcheck/blob/main/.github/workflows/release.yml) and uploaded by that workflow through PyPI Trusted Publishing. No upload password or token is stored anywhere, and each upload waits for the maintainer's approval. [Verify a release](https://github.com/r3n3x/walletcheck/blob/main/docs/VERIFY.md) explains how to check this yourself, and how to install with every dependency pinned by hash.
+The package on [PyPI](https://pypi.org/project/walletcheck/) is built from the tagged source by a public [GitHub Actions workflow](https://github.com/r3n3x/walletcheck/blob/main/.github/workflows/release.yml) and uploaded by that workflow through PyPI Trusted Publishing. No upload password or token is stored anywhere, and each upload waits for the maintainer's approval. Release tags are signed with the maintainer's key, and the workflow refuses to publish from an unsigned tag. [Verify a release](https://github.com/r3n3x/walletcheck/blob/main/docs/VERIFY.md) explains how to check all of this yourself, and how to install with every dependency pinned by hash.
 
 The full guide, [Installing and updating](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md), covers:
 - macOS with Homebrew, Linux and Windows;
@@ -223,7 +223,7 @@ The test suite covers:
 - token lists: the built-in list's format and checksums, the personal list loader and its validation, and on-chain verification (mocked);
 - packaging: the built package contains exactly the code and token list of this repository, with only the documented dependencies;
 - documentation: every link and section anchor resolves;
-- releases: the hash-pinned lockfiles are installed and run on every change, and the release workflow's safety rules are tested (pinned actions, no stored credentials, upload only for a version tag).
+- releases: the hash-pinned lockfiles are installed and run on every change, and the release workflow's safety rules are tested (pinned actions, no stored credentials, upload only for a signed version tag). The signature check itself is tested with real keys: tags that are unsigned, or signed by another key, are refused.
 
 It runs on Linux and macOS for Python 3.10-3.13 on every push. A separate job re-verifies every built-in token contract on-chain on the 1st and 15th of every month.
 

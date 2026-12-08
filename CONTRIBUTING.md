@@ -70,15 +70,21 @@ To release (maintainer only):
 1. In a pull request: bump `__version__` in `walletcheck.py`, rename `## Unreleased` to the new version
    with its date, and update the README's "Current version" line. The tests fail if the three disagree.
    Merge it.
-2. Tag the merged commit and push the tag:
+2. Tag the merged commit with a **signed** tag, check the signature, and push the tag:
 
    ```bash
    git checkout main && git pull
-   git tag v1.3.1 && git push origin v1.3.1        # use the new version number
+   git tag -s v1.4.0 -m "walletcheck 1.4.0"        # use the new version number
+   git tag -v v1.4.0                               # must say: Good signature
+   git push origin v1.4.0
    ```
 
+   Signing needs the release key (see [docs/VERIFY.md](docs/VERIFY.md#2-signed-release-tag)) set up as
+   `git config user.signingkey`. An unsigned tag, or one signed with another key, stops the workflow
+   before anything is built.
+
 3. The tag starts the [`release` workflow](.github/workflows/release.yml). It runs the tests, checks that
-   the tag matches `__version__` and is on `main`, builds the package and tries it in a clean
+   the tag matches `__version__`, is on `main` and is signed with the release key, builds the package and tries it in a clean
    environment. Then it **waits for approval**: on GitHub open Actions, the `release` run, "Review
    deployments", tick `pypi` and approve.
 4. After the upload, the workflow installs the new version from PyPI (normally and from the hash-pinned

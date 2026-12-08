@@ -24,7 +24,7 @@ python3.13 -m venv ~/walletcheck-venv
 ~/walletcheck-venv/bin/walletcheck selftest       # should end with SELFTEST PASSED
 ```
 
-This installs the latest release from [pypi.org/project/walletcheck](https://pypi.org/project/walletcheck/). To install one exact version, write `"walletcheck[sweep]==1.3.1"`.
+This installs the latest release from [pypi.org/project/walletcheck](https://pypi.org/project/walletcheck/). To install one exact version, write `"walletcheck[sweep]==1.4.0"`.
 
 *Option B: from a local copy of the code (read it before you run it)*
 
@@ -35,7 +35,7 @@ python3.13 -m venv ~/walletcheck-venv
 ~/walletcheck-venv/bin/walletcheck selftest       # should end with SELFTEST PASSED
 ```
 
-`-e` (editable) runs the code straight from `~/walletcheck`, so what you read is exactly what runs. To also pin every dependency by hash, see [Verify a release](VERIFY.md#5-install-with-every-dependency-pinned-by-hash).
+`-e` (editable) runs the code straight from `~/walletcheck`, so what you read is exactly what runs. To also pin every dependency by hash, see [Verify a release](VERIFY.md#6-install-with-every-dependency-pinned-by-hash).
 
 *Option C: straight from GitHub (the newest code, possibly not released yet)*
 
