@@ -58,7 +58,7 @@ Current version: **1.4.1** ([changelog](https://github.com/r3n3x/walletcheck/blo
 | Chain | Addresses derived from a seed | Data source | Balance check | Sweep |
 |---|---|---|---|---|
 | **Bitcoin** | Legacy `1…` (BIP44), nested segwit `3…` (BIP49), native segwit `bc1q…` (BIP84), taproot `bc1p…` (BIP86); Electrum paths | mempool.space, fallback blockstream.info | ✅ | ✅ |
-| **Ethereum, Arbitrum, Polygon, Base, Optimism, BNB Chain, Avalanche** | MetaMask/Trezor, Ledger Live and Ledger Legacy path schemes | Public RPCs (publicnode, dRPC, official endpoints) | ✅ native coin + tokens below | ✅ |
+| **Ethereum, Arbitrum, Polygon, Base, Optimism, BNB Chain, Avalanche** | MetaMask/Trezor, Ledger Live and Ledger Legacy path schemes | Public RPCs (publicnode, dRPC, MEV Blocker, the chains' own endpoints) | ✅ native coin + tokens below | ✅ |
 | **Zcash** (transparent `t1…`) | BIP44 coin 133 | Blockchair | ✅ confirmed balance | – |
 | **Firo** (transparent `a…`) | BIP44 coin 136 | Firo Insight explorer | ✅ confirmed balance | – |
 | **Monero** | Primary address only | none (see [Limitations](#limitations)) | – derived offline only | – |

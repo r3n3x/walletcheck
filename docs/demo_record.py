@@ -16,6 +16,7 @@ seed, a local path, the user name or the host name, or in which a lookup failed.
 Needs: walletcheck on the PATH (or --walletcheck PATH), Linux or macOS. To turn the recording
 into a GIF: agg, https://docs.asciinema.org/manual/agg/ (brew install agg). Standard library only."""
 import argparse
+import codecs
 import fcntl
 import getpass
 import json
@@ -64,10 +65,14 @@ def record(walletcheck):
     env = dict(os.environ, HOME=work, XDG_CONFIG_HOME=os.path.join(work, "config"), TERM="xterm-256color",
                COLUMNS=str(COLS), LINES=str(ROWS))
     pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(work)
-        os.execvpe(walletcheck, [walletcheck] + ARGS, env)
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+    if pid == 0:                                           # the child: becomes walletcheck
+        try:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))    # terminal size
+            os.chdir(work)
+            os.execvpe(walletcheck, [walletcheck] + ARGS, env)
+        finally:
+            os._exit(127)                                  # only reached if walletcheck could not be started
+    decode = codecs.getincrementaldecoder("utf-8")("replace").decode       # a character can span two reads
     transcript, pending, last = "", list(ANSWERS), time.monotonic()
     try:
         while True:
@@ -81,7 +86,7 @@ def record(walletcheck):
             if not data:
                 break
             now = time.monotonic()
-            text = data.decode("utf-8", "replace")
+            text = decode(data)
             show(text, min(now - last, MAX_IDLE))
             last, transcript = now, transcript + text
             if pending and transcript.endswith(pending[0][0]):
@@ -97,7 +102,24 @@ def record(walletcheck):
     return events, transcript, os.waitstatus_to_exitcode(status), work
 
 
-def problems(transcript, code, work):
+def private_strings(work):
+    """Things that must not appear in a recording, with the form in which they would show up.
+    The user and host name are only looked for inside a path or a user@host pair: as bare words they
+    can be ordinary words of the output (a user called "test" or "line")."""
+    home = os.path.expanduser("~")
+    try:
+        user = getpass.getuser()
+    except Exception:                                      # e.g. a container without a user database
+        user = ""
+    host = socket.gethostname()
+    private = {"the seed": [SEED], "the home folder": [home], "the working folder": [work],
+               "a temp folder": [tempfile.gettempdir() + os.sep],
+               "the user name": [f"/{user}/", f"\\{user}\\", f"{user}@"] if user else [],
+               "the host name": [f"@{host}", f"{host}:"] if host else []}
+    return {what: [v for v in values if v and len(v) > 3] for what, values in private.items()}
+
+
+def problems(transcript, code, work, private=None):
     found = []
     if code != 0:
         found.append(f"walletcheck ended with exit code {code}")
@@ -106,10 +128,8 @@ def problems(transcript, code, work):
     for needle in ("[1] BALANCES FOUND", "[2] USED BEFORE, NOW EMPTY", "[3] NO HISTORY AT ALL"):
         if needle not in transcript:
             found.append(f"the results section {needle!r} is missing")
-    private = {"the seed": SEED, "the home folder": os.path.expanduser("~"), "the user name": getpass.getuser(),
-               "the host name": socket.gethostname(), "the working folder": work, "a temp folder": tempfile.gettempdir()}
-    for what, value in private.items():
-        if value and len(value) > 2 and value in transcript:
+    for what, values in (private_strings(work) if private is None else private).items():
+        if any(value in transcript for value in values):
             found.append(f"the recording would contain {what}")
     if any(len(line) > COLS for line in transcript.replace("\r", "").split("\n")):
         found.append(f"a line is wider than {COLS} columns and would wrap")

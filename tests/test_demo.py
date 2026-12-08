@@ -48,7 +48,7 @@ def test_recording_shows_the_whole_story():
 
 def test_recording_contains_nothing_private():
     text = transcript()
-    assert D.problems(text, 0, "/nonexistent-work-folder") == []
+    assert D.problems(text, 0, "/nonexistent-work-folder", private={"the seed": [D.SEED]}) == []
     assert D.SEED not in text and text.count("abandon") == 2                 # only the shortened mention
     for pattern in (r"/home/", r"/Users/", r"/root\b", r"/tmp/", r"/var/", r"[A-Za-z]:\\", r"\S+@\S+", r"BEGIN [A-Z ]*PRIVATE",
                     r"\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b", r"\b[xyz]prv[1-9A-HJ-NP-Za-km-z]{50,}"):
@@ -72,13 +72,31 @@ def test_script_accepts_a_clean_run():
     assert D.problems(GOOD, 0, "/nonexistent-work-folder") == []
 
 
+def test_ordinary_words_are_not_mistaken_for_a_user_or_host_name(monkeypatch):
+    """A user called "test" or a host called "line" must not make every recording look like a leak."""
+    monkeypatch.setattr(D.getpass, "getuser", lambda: "test")
+    monkeypatch.setattr(D.socket, "gethostname", lambda: "line")
+    monkeypatch.setattr(D.os.path, "expanduser", lambda p: "/home/test")
+    text = GOOD + "a real scan with the public test seed\n  line   1: seed12 -> BIP39\n"
+    assert D.problems(text, 0, "/nonexistent-work-folder") == []
+    assert any("home folder" in f for f in D.problems(text + "Saved /home/test/balances.csv\n", 0, "/w/x"))
+    assert any("user name" in f for f in D.problems(text + "Saved /Users/test/balances.csv\n", 0, "/w/x"))
+    assert any("user name" in f or "host name" in f for f in D.problems(text + "test@line:~$ \n", 0, "/w/x"))
+
+
+def test_missing_user_database_does_not_break_the_check(monkeypatch):
+    def no_user():
+        raise KeyError("getpwuid(): uid not found")
+    monkeypatch.setattr(D.getpass, "getuser", no_user)
+    assert D.problems(GOOD, 0, "/nonexistent-work-folder") == []
+
+
 @pytest.mark.parametrize("text,code,expected", [
     (GOOD, 1, "exit code 1"),
     (GOOD + "!!! 2 lookup(s) FAILED\n", 0, "a lookup failed"),
     (GOOD.replace("...", "  line 1 m/44'/133'/0'/0/*  checked 10  unused  (1 lookup failures)"), 0, "a lookup failed"),
     (GOOD.replace("[3] NO HISTORY AT ALL", ""), 0, "is missing"),
     (GOOD + D.SEED + "\n", 0, "would contain the seed"),
-    (GOOD + "saved to " + os.path.expanduser("~") + "/x.csv\n", 0, "would contain the home folder"),
     (GOOD + "x" * (D.COLS + 1) + "\n", 0, "would wrap"),
 ])
 def test_script_refuses_a_bad_run(text, code, expected):

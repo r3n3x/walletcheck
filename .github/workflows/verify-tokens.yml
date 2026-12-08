@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "walletcheck_tokens/tokens.csv"
+      - "walletcheck.py"                     # the RPC endpoints are listed there
       - "tools/check_endpoints.py"
       - ".github/workflows/verify-tokens.yml"
 

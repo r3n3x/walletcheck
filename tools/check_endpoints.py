@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Health check of every EVM RPC endpoint that walletcheck uses (run twice a month by CI).
 
-For each endpoint: it must answer, it must serve the expected chain, and it must accept a batch
-of RPC_SMALL_BATCH calls, the smallest batch size walletcheck falls back to. A scan keeps working
+For each endpoint: it must answer, it must serve the expected chain, its newest block must be
+recent (a node that has stopped syncing would report old balances), and it must accept a batch of
+RPC_SMALL_BATCH calls, the smallest batch size walletcheck falls back to. A scan keeps working
 when one endpoint of a chain is down, so a dead endpoint would otherwise go unnoticed.
 
     python tools/check_endpoints.py        # exit code 1 if an endpoint fails
@@ -11,7 +12,7 @@ An endpoint that answers "429 Too Many Requests" even after two retries is alive
 the computer that runs this check (CI runners share their addresses with many others). That is
 reported as a warning, not as a failure.
 
-Sends no wallet data: only eth_chainId and eth_blockNumber."""
+Sends no wallet data: only eth_chainId, eth_getBlockByNumber and eth_blockNumber."""
 import sys
 import time
 
@@ -24,6 +25,7 @@ CHAIN_IDS = {"ethereum": 1, "arbitrum": 42161, "polygon": 137, "base": 8453, "op
 
 
 RATE_LIMITED = "429 Too Many Requests"
+MAX_BLOCK_AGE = 15 * 60          # seconds; every supported chain makes blocks far more often
 
 
 def check_patiently(url, expected, pauses=(5, 20)):
@@ -39,8 +41,9 @@ def check_patiently(url, expected, pauses=(5, 20)):
 
 def check(url, expected):
     """'' if the endpoint is fine, otherwise what is wrong with it."""
-    batch = [{"jsonrpc": "2.0", "id": 0, "method": "eth_chainId", "params": []}]
-    batch += [{"jsonrpc": "2.0", "id": i, "method": "eth_blockNumber", "params": []} for i in range(1, W.RPC_SMALL_BATCH)]
+    batch = [{"jsonrpc": "2.0", "id": 0, "method": "eth_chainId", "params": []},
+             {"jsonrpc": "2.0", "id": 1, "method": "eth_getBlockByNumber", "params": ["latest", False]}]
+    batch += [{"jsonrpc": "2.0", "id": i, "method": "eth_blockNumber", "params": []} for i in range(2, W.RPC_SMALL_BATCH)]
     headers = {"User-Agent": f"walletcheck/{W.__version__}"}          # the same as in a scan
     try:
         r = requests.post(url, json=batch, timeout=20, headers=headers)
@@ -59,7 +62,13 @@ def check(url, expected):
         chain_id = int(by_id[0], 16)
     except (TypeError, ValueError):
         return f"bad chain id {by_id[0]!r}"
-    return "" if chain_id == expected else f"serves chain id {chain_id}, expected {expected}"
+    if chain_id != expected:
+        return f"serves chain id {chain_id}, expected {expected}"
+    try:
+        age = time.time() - int(by_id[1]["timestamp"], 16)
+    except (TypeError, KeyError, ValueError):
+        return f"bad newest block: {str(by_id[1])[:60]}"
+    return "" if age < MAX_BLOCK_AGE else f"newest block is {age / 60:.0f} minutes old: the node is not in sync"
 
 
 def main():
