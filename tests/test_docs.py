@@ -75,6 +75,21 @@ def test_readme_links_work_on_pypi():
     assert not [m for m in found if not re.match(r"(https?://|#)", m)]
 
 
+RAW = "https://raw.githubusercontent.com/r3n3x/walletcheck/main/"
+
+
+def test_readme_images_exist_and_are_described():
+    """Images use absolute URLs (so they also show on PyPI), point to files in this repository,
+    and have a text description for people who can't see them."""
+    images = re.findall(r"!\[([^\]]*)\]\(([^)\s]+)\)", read(os.path.join(ROOT, "README.md")))
+    own = [(alt, url) for alt, url in images if "img.shields.io" not in url and "/actions/workflows/" not in url]
+    assert own, "the README demo is missing"
+    for alt, url in own:
+        assert url.startswith(RAW), url
+        assert os.path.isfile(os.path.join(ROOT, url[len(RAW):])), url
+        assert len(alt) >= 40, "describe the image in the alt text"
+
+
 def test_readme_keeps_its_section_anchors():
     assert not [a for a in README_ANCHORS if a not in anchors(os.path.join(ROOT, "README.md"))]
 
@@ -86,4 +101,5 @@ def test_readme_starts_with_the_quick_start():
                    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
                    "pip install walletcheck\n"):
         assert needed in head, needed
-    assert len(head.splitlines()) <= 40
+    assert len(head.splitlines()) <= 45
+    assert head.index("docs/demo.gif") < head.index("## Quick start")       # the demo comes before any instructions

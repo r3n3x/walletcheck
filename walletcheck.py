@@ -43,7 +43,7 @@ import sys
 import time
 import unicodedata
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 # Output verbosity: 0 = quiet (results only), 1 = normal, 2 = verbose (every address)
 VERBOSITY = 1
@@ -70,7 +70,7 @@ def banner(lines):
 EVM_CHAINS = {
     "ethereum": {
         "symbol": "ETH",
-        "rpcs": ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://eth.llamarpc.com"],
+        "rpcs": ["https://ethereum-rpc.publicnode.com", "https://rpc.mevblocker.io", "https://eth.drpc.org"],
         "tokens": {},           # filled from the token lists (see load_token_lists)
     },
     "arbitrum": {
@@ -751,21 +751,56 @@ def utxo_lookup(sess, fam, addr):
     return None
 
 
+RPC_SMALL_BATCH = 3      # every configured endpoint accepts batches of this size, also on free plans
+
+
+def _rpc_post(sess, url, calls, idx, results):
+    """Send the calls with the indexes `idx` to one endpoint as one batch and store what it answers
+    in `results`. Whatever it doesn't answer stays None. Returns False if the endpoint could not be
+    reached at all (so it isn't asked again for this batch)."""
+    payload = [{"jsonrpc": "2.0", "id": i, "method": calls[i][0], "params": calls[i][1]} for i in idx]
+    try:
+        r = sess.post(url, json=payload, timeout=30)
+    except Exception:
+        return False
+    try:
+        r.raise_for_status()
+        data = r.json()
+    except Exception:
+        return True                                    # reachable, but it refused this batch (e.g. too large)
+    wanted = set(idx)
+    for d in data if isinstance(data, list) else []:
+        if isinstance(d, dict) and "error" not in d and d.get("result") is not None:
+            i = d.get("id")
+            if isinstance(i, int) and not isinstance(i, bool) and i in wanted:
+                results[i] = d["result"]
+    return True
+
+
 def rpc_batch(sess, rpcs, calls):
-    """calls: list of (method, params). Returns list of results (None on per-call error)."""
-    payload = [{"jsonrpc": "2.0", "id": i, "method": m, "params": p} for i, (m, p) in enumerate(calls)]
-    for url in rpcs:
-        try:
-            r = sess.post(url, json=payload, timeout=30)
-            r.raise_for_status()
-            data = r.json()
-            if not isinstance(data, list):
+    """calls: list of (method, params). Returns the list of results, with None for a call that no
+    endpoint answered, or None if no endpoint answered anything.
+
+    The whole batch goes to the first endpoint. Calls it didn't answer (endpoint down, rate limit,
+    batch refused) go to the next endpoint, and so on. What is still open after that is asked once
+    more in small batches, which every endpoint accepts. An unanswered call is never read as zero."""
+    if not calls:
+        return []
+    results, unreachable = [None] * len(calls), set()
+    for size in (len(calls), RPC_SMALL_BATCH):
+        for url in rpcs:
+            missing = [i for i, v in enumerate(results) if v is None]
+            if not missing:
+                return results
+            if url in unreachable:
                 continue
-            byid = {d.get("id"): d.get("result") for d in data}
-            return [byid.get(i) for i in range(len(calls))]
-        except Exception:
-            continue
-    return None
+            for k in range(0, len(missing), size):
+                if not _rpc_post(sess, url, calls, missing[k:k + size], results):
+                    unreachable.add(url)
+                    break
+                if size < len(missing):
+                    time.sleep(0.05)
+    return results if any(v is not None for v in results) else None
 
 
 def _hexint(v):

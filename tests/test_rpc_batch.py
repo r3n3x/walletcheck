@@ -1,0 +1,220 @@
+"""rpc_batch: EVM lookups survive an endpoint that is down, rate-limited or refuses large batches.
+What one endpoint doesn't answer is asked from the next one, and an unanswered call stays unknown
+(None): it is never turned into a zero balance. No network: a fake session plays the endpoints."""
+import pytest
+
+import walletcheck as W
+
+CALLS = [("eth_getBalance", [f"0x{i:040x}", "latest"]) for i in range(8)]
+
+
+class Response:
+    def __init__(self, data, status=200):
+        self.data, self.status = data, status
+
+    def raise_for_status(self):
+        if self.status >= 400:
+            import requests
+            raise requests.HTTPError(f"HTTP {self.status}")
+
+    def json(self):
+        if isinstance(self.data, Exception):
+            raise self.data
+        return self.data
+
+
+class Session:
+    """behaviour: {url: function(payload) -> Response, or an exception to raise}."""
+    def __init__(self, behaviour):
+        self.behaviour, self.log = behaviour, []
+
+    def post(self, url, json=None, timeout=None):
+        self.log.append((url, [c["id"] for c in json]))
+        out = self.behaviour[url](json)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+
+def answer(payload, only=None, value=lambda i: hex(100 + i)):
+    return Response([{"jsonrpc": "2.0", "id": c["id"], "result": value(c["id"])}
+                     for c in payload if only is None or c["id"] in only])
+
+
+def good(payload):
+    return answer(payload)
+
+
+def down(payload):
+    return ConnectionError("unreachable")
+
+
+EXPECTED = [hex(100 + i) for i in range(8)]
+
+
+@pytest.fixture(autouse=True)
+def no_sleep(monkeypatch):
+    monkeypatch.setattr(W.time, "sleep", lambda *_: None)
+
+
+def test_first_endpoint_answers_everything_in_one_request():
+    s = Session({"a": good, "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED
+    assert s.log == [("a", list(range(8)))]                       # one request, the second endpoint is not asked
+
+
+def test_endpoint_down_falls_back_to_the_next():
+    s = Session({"a": down, "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED
+    assert [u for u, _ in s.log] == ["a", "b"]
+
+
+def test_partial_answer_is_completed_by_the_next_endpoint():
+    """A rate-limited endpoint answers 5 of 8 calls: only the other 3 go to the next endpoint."""
+    s = Session({"a": lambda p: answer(p, only={0, 1, 2, 3, 4}), "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED
+    assert s.log == [("a", list(range(8))), ("b", [5, 6, 7])]
+
+
+def test_endpoint_that_only_takes_small_batches_is_used_in_small_batches():
+    def small_only(payload):                                       # like a free plan: at most 3 calls per batch
+        return good(payload) if len(payload) <= 3 else Response([{"id": 0, "error": {"message": "batch too large"}}], 400)
+    s = Session({"a": down, "b": small_only})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED
+    sizes = [len(ids) for u, ids in s.log if u == "b"]
+    assert sizes == [8, 3, 3, 2]                                   # refused as a whole, then accepted in pieces
+    assert [u for u, _ in s.log].count("a") == 1                   # an unreachable endpoint is not asked again
+
+
+@pytest.mark.parametrize("bad", [
+    lambda p: Response({"error": "not a list"}),
+    lambda p: Response(ValueError("not json")),
+    lambda p: Response("<html>rate limited</html>", 429),
+    lambda p: Response([], 200),
+    lambda p: Response([{"id": c["id"], "error": {"code": -32005, "message": "rate limit"}} for c in p]),
+    lambda p: Response([{"id": c["id"], "result": None} for c in p]),
+    lambda p: Response(["garbage", None, 7]),
+])
+def test_useless_answers_fall_back(bad):
+    s = Session({"a": bad, "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED
+
+
+def test_answers_that_come_with_an_http_error_are_not_trusted():
+    s = Session({"a": lambda p: Response(answer(p, value=lambda i: "0x0").data, 500), "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED            # the zeros from the failing endpoint are ignored
+
+
+def test_call_that_nobody_answers_stays_unknown_not_zero():
+    """One call fails on every endpoint: it stays None, the rest is kept."""
+    s = Session({"a": lambda p: answer(p, only={0, 1, 2, 3, 4, 5, 6}), "b": lambda p: answer(p, only=set())})
+    res = W.rpc_batch(s, ["a", "b"], CALLS)
+    assert res[:7] == EXPECTED[:7] and res[7] is None
+    assert W._hexint(res[7]) is None                               # and the caller reports it as a failed lookup
+
+
+def test_nothing_answered_at_all_is_none():
+    s = Session({"a": down, "b": down})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) is None
+    assert len(s.log) == 2                                         # each tried once, no retry storm
+    s = Session({"a": lambda p: Response("busy", 503), "b": down})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) is None
+
+
+def test_answers_with_foreign_or_odd_ids_are_ignored():
+    def odd(payload):
+        return Response([{"id": 99, "result": "0x1"}, {"id": "0", "result": "0x2"}, {"id": True, "result": "0x3"},
+                         {"id": None, "result": "0x4"}, {"id": 0, "result": "0xabc", "error": {"message": "x"}}])
+    s = Session({"a": odd, "b": good})
+    assert W.rpc_batch(s, ["a", "b"], CALLS) == EXPECTED            # nothing from the odd endpoint was used
+
+
+def test_ids_asked_from_one_endpoint_cannot_overwrite_other_answers():
+    """The second endpoint is only asked for 5-7. If it also sends an answer for 0, that is ignored."""
+    def pushy(payload):
+        return Response([{"id": c["id"], "result": "0xdead"} for c in payload] + [{"id": 0, "result": "0xdead"}])
+    s = Session({"a": lambda p: answer(p, only={0, 1, 2, 3, 4}), "b": pushy})
+    res = W.rpc_batch(s, ["a", "b"], CALLS)
+    assert res[:5] == EXPECTED[:5] and res[5:] == ["0xdead"] * 3
+
+
+def test_empty_and_small_batches():
+    assert W.rpc_batch(Session({}), ["a"], []) == []
+    s = Session({"a": good})
+    assert W.rpc_batch(s, ["a"], CALLS[:2]) == EXPECTED[:2]
+
+
+def test_requests_are_bounded_when_one_call_always_fails():
+    """A call that fails everywhere (e.g. a broken token contract) costs a bounded number of requests."""
+    s = Session({u: (lambda p: answer(p, only={c["id"] for c in p} - {3})) for u in "abc"})
+    res = W.rpc_batch(s, ["a", "b", "c"], CALLS)
+    assert res[3] is None and [r for i, r in enumerate(res) if i != 3] == [e for i, e in enumerate(EXPECTED) if i != 3]
+    assert len(s.log) == 6                                         # each endpoint: once in full, once for the open call
+
+
+def test_scan_reports_failed_lookup_when_no_endpoint_answers(monkeypatch):
+    """End to end through evm_check_chain: unanswered means error, never a zero balance."""
+    monkeypatch.setitem(W.EVM_CHAINS["base"], "rpcs", ["a", "b"])
+    results = {}
+    W.evm_check_chain(Session({"a": down, "b": down}), "base", W.EVM_CHAINS["base"], ["0x" + "11" * 20], results)
+    assert results["0x" + "11" * 20]["base"] == {"error": True}
+    results = {}
+    half = Session({"a": lambda p: answer(p, only={c["id"] for c in p if c["method"] != "eth_getBalance"}, value=lambda i: "0x0"),
+                    "b": down})
+    W.evm_check_chain(half, "base", W.EVM_CHAINS["base"], ["0x" + "11" * 20], results)
+    entry = results["0x" + "11" * 20]["base"]
+    assert entry["error"] is True and entry["native"] is None      # balance unknown, not 0
+
+
+def test_every_chain_has_at_least_two_endpoints_from_different_providers():
+    for chain, cfg in W.EVM_CHAINS.items():
+        hosts = {".".join(u.split("/")[2].split(".")[-2:]) for u in cfg["rpcs"]}
+        assert len(cfg["rpcs"]) >= 2 and len(hosts) >= 2, chain
+        assert all(u.startswith("https://") for u in cfg["rpcs"]), chain
+        assert len(set(cfg["rpcs"])) == len(cfg["rpcs"]), chain
+
+
+# ---- tools/check_endpoints.py (the scheduled health check) -------------------------------
+def load_checker():
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "check_endpoints.py")
+    spec = importlib.util.spec_from_file_location("check_endpoints", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_health_check_knows_every_chain_with_the_right_id():
+    C = load_checker()
+    assert set(C.CHAIN_IDS) == set(W.EVM_CHAINS)
+    S = pytest.importorskip("walletcheck_sweep")
+    assert C.CHAIN_IDS == S.EVM_CHAIN_IDS
+
+
+def test_health_check_verdicts(monkeypatch):
+    C = load_checker()
+
+    def endpoint(answer):
+        def post(url, json=None, timeout=None, headers=None):
+            assert len(json) == W.RPC_SMALL_BATCH and json[0]["method"] == "eth_chainId"
+            assert headers["User-Agent"].startswith("walletcheck/")
+            return answer(json)
+        monkeypatch.setattr(C.requests, "post", post)
+
+    full = lambda p, cid="0x1": Response([{"id": c["id"], "result": cid if c["id"] == 0 else "0x10"} for c in p])
+    endpoint(full)
+    assert C.check("u", 1) == ""
+    endpoint(lambda p: full(p, "0x89"))
+    assert "serves chain id 137, expected 1" in C.check("u", 1)            # an endpoint for the wrong network
+    endpoint(lambda p: Response(full(p).data[:2]))
+    assert "did not answer a batch" in C.check("u", 1)
+    endpoint(lambda p: Response("down", 525))
+    assert C.check("u", 1) != ""
+    endpoint(lambda p: Response({"error": "x"}))
+    assert "unexpected answer" in C.check("u", 1)
+
+    def unreachable(url, **_):
+        raise C.requests.ConnectionError("no route")
+    monkeypatch.setattr(C.requests, "post", unreachable)
+    assert "ConnectionError" in C.check("u", 1)

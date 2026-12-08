@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.1 - 2026-12-08
+
+- **More reliable EVM lookups.** A lookup batch used to be answered by one endpoint or fail. Now the
+  calls that an endpoint doesn't answer (it is down, rate-limited, or refuses large batches) are asked
+  from the chain's next endpoint, and what is still open is asked once more in small batches that every
+  endpoint accepts. One endpoint having a bad moment no longer causes "lookup failed" lines. As before,
+  an unanswered lookup is reported as unknown and never read as a zero balance.
+- **Ethereum endpoint replaced:** `eth.llamarpc.com` no longer answers and was replaced with
+  `rpc.mevblocker.io`. Your public addresses on Ethereum can now be sent to that provider when the first
+  endpoint doesn't answer. No other endpoint changed.
+- A scheduled check (1st and 15th of every month) makes sure every RPC endpoint still answers and
+  serves the right chain, so a dead endpoint is noticed.
+- **Demo in the README:** a recording of a real scan of the public test seed, with the script that
+  recorded it (`docs/demo_record.py`).
+
 ## 1.4.0 - 2026-12-08
 
 No change in how walletcheck itself behaves. This release makes every release verifiable.

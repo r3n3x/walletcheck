@@ -14,6 +14,10 @@ You are tidying up old notes and find a seed phrase, a WIF key or an xpub. Does 
    this computer                                       that goes online    public EVM RPCs, ...
 ```
 
+![Demo: walletcheck scans the public test seed. The seed goes into a hidden prompt, the addresses are checked chain by chain, and the results list one balance that was found.](https://raw.githubusercontent.com/r3n3x/walletcheck/main/docs/demo.gif)
+
+*A real scan of the public test seed, limited to one EVM chain, with waiting time shortened. It can be recorded again with [`docs/demo_record.py`](https://github.com/r3n3x/walletcheck/blob/main/docs/demo_record.py).*
+
 ## Quick start
 
 ```bash
@@ -30,7 +34,7 @@ walletcheck scan                           # paste seeds/keys into a hidden prom
 - **macOS:** the built-in `python3` is too old. Run `brew install python@3.13` and use `python3.13` in the first line. Details: [Install](#install).
 - **Next time:** open a terminal and run the `source` line again, or set up an [alias](https://github.com/r3n3x/walletcheck/blob/main/docs/INSTALL.md#run-it-as-plain-walletcheck).
 
-Current version: **1.4.0** ([changelog](https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md)). Check yours with `walletcheck --version`.
+Current version: **1.4.1** ([changelog](https://github.com/r3n3x/walletcheck/blob/main/CHANGELOG.md)). Check yours with `walletcheck --version`.
 
 **Contents:** [Quick start](#quick-start) · [Features](#features) · [What is checked](#what-is-checked) · [Install](#install) · [Commands](#commands) · [Input formats](#input-formats) · [Reading the results](#reading-the-results) · [Adaptive scan](#how-the-adaptive-scan-works) · [Token lists](#token-lists) · [Sweeping funds](#sweeping-funds-optional) · [Security model](#security-model) · [Limitations](#limitations) · [Verification](#verification)
 
@@ -200,7 +204,7 @@ Details and how to report vulnerabilities: [SECURITY.md](https://github.com/r3n3
 - **Polyseed (16-word) and MyMonero-style 13-word seeds are not supported.** Only standard 25-word seeds (and 24 words without the checksum word) are.
 
 **Network**
-- Public RPC endpoints can be rate-limited or change. Failed lookups are reported; re-run to retry.
+- Public RPC endpoints can be rate-limited or change. Each chain has two or three endpoints from different providers, and what one doesn't answer is asked from the next. Lookups that still fail are reported; re-run to retry.
 
 ## Verification
 
@@ -223,9 +227,10 @@ The test suite covers:
 - token lists: the built-in list's format and checksums, the personal list loader and its validation, and on-chain verification (mocked);
 - packaging: the built package contains exactly the code and token list of this repository, with only the documented dependencies;
 - documentation: every link and section anchor resolves;
+- EVM lookups: an endpoint that is down, rate-limited or refuses large batches is covered by the next one, and an unanswered lookup is never read as a zero balance;
 - releases: the hash-pinned lockfiles are installed and run on every change, and the release workflow's safety rules are tested (pinned actions, no stored credentials, upload only for a signed version tag). The signature check itself is tested with real keys: tags that are unsigned, or signed by another key, are refused.
 
-It runs on Linux and macOS for Python 3.10-3.13 on every push. A separate job re-verifies every built-in token contract on-chain on the 1st and 15th of every month.
+It runs on Linux and macOS for Python 3.10-3.13 on every push. A separate job re-verifies every built-in token contract on-chain on the 1st and 15th of every month, and checks that every RPC endpoint still answers and serves the right chain.
 
 ## Contributing
 
