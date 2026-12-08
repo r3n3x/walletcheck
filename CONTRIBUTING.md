@@ -81,11 +81,25 @@ To release (maintainer only):
    the tag matches `__version__` and is on `main`, builds the package and tries it in a clean
    environment. Then it **waits for approval**: on GitHub open Actions, the `release` run, "Review
    deployments", tick `pypi` and approve.
-4. After the upload, the workflow installs the new version from PyPI and runs `walletcheck selftest`.
+4. After the upload, the workflow installs the new version from PyPI (normally and from the hash-pinned
+   requirements file) and runs `walletcheck selftest`. It records build provenance and prepares a
+   **draft** GitHub Release with the wheel, the sdist, `SHA256SUMS` and the requirements files.
+5. On GitHub open Releases, review the draft and publish it.
 
 A version can be uploaded to PyPI only once, and it can't be replaced. To rehearse, start the `release`
 workflow by hand (Actions, `release`, "Run workflow"): it publishes a throwaway `X.Y.Z.devN` version to
 [TestPyPI](https://test.pypi.org/project/walletcheck/) and installs it from there.
+
+Before a release, refresh the lockfiles so the release ships current, tested pins (needs
+[uv](https://docs.astral.sh/uv/)), and commit the result:
+
+```bash
+uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.10 --upgrade -o requirements-lock.txt
+uv pip compile pyproject.toml --extra sweep --universal --generate-hashes --python-version 3.10 --upgrade -o requirements-sweep-lock.txt
+```
+
+Do the same when the `audit` workflow reports a vulnerable pin, or when a dependency in `pyproject.toml`
+changes. CI installs both lockfiles with `--require-hashes` on every supported Python version.
 
 Uploads use PyPI Trusted Publishing: PyPI trusts this repository's `release.yml` in the `pypi`
 environment. There is no API token to store, leak or rotate.

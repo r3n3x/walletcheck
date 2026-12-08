@@ -5,8 +5,9 @@ name: release
 # repository. No API token or password exists anywhere.
 #
 #   pull request         build and test the package, never publish
-#   manual run           publish a rehearsal version (X.Y.Z.devN) to TestPyPI
-#   version tag vX.Y.Z   publish to PyPI, after the maintainer approves the "pypi" environment
+#   manual run           rehearsal: publish X.Y.Z.devN to TestPyPI, attest it, try the release draft
+#   version tag vX.Y.Z   publish to PyPI after the maintainer approves the "pypi" environment,
+#                        then attest the files and prepare a draft GitHub Release with checksums
 #
 # Every action is pinned to a full commit hash, so a moved tag can't change what runs here.
 on:
@@ -97,10 +98,13 @@ jobs:
           grep -E "^Built-in list: [0-9]+ tokens" tokens.txt
           /tmp/clean/bin/python -c "import walletcheck_sweep, walletcheck; assert walletcheck.TOKEN_LOAD_ERROR is None"
 
-      - name: Checksums
+      - name: Checksums, hash-pinned requirements and release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cd dist && sha256sum * | tee ../SHA256SUMS
-          { echo '### Package checksums (SHA-256)'; echo '```'; cat ../SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python tools/release_assets.py "$VERSION"
+          (cd release-assets && sha256sum --check SHA256SUMS)
+          { echo '### Package checksums (SHA-256)'; echo '```'; cat release-assets/SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
@@ -109,8 +113,8 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
-          name: checksums
-          path: SHA256SUMS
+          name: release-assets
+          path: release-assets/
           if-no-files-found: error
 
   testpypi:
@@ -145,10 +149,11 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv venv
-          for i in 1 2 3 4 5 6 7 8 9 10; do      # a new upload takes a moment to appear in the index
-            venv/bin/pip install --index-url https://test.pypi.org/simple/ --no-deps "walletcheck==$VERSION" && break
+          for i in $(seq 1 45); do               # a new upload can take minutes to appear in the index
+            venv/bin/pip install --no-cache-dir --index-url https://test.pypi.org/simple/ --no-deps "walletcheck==$VERSION" && break
             sleep 20
           done
+          venv/bin/pip show walletcheck          # stops here if the upload never appeared
           # TestPyPI is not a safe source for dependencies: take those from the real PyPI
           venv/bin/python -c "from importlib.metadata import requires; print('\n'.join(r for r in requires('walletcheck') if 'extra ==' not in r))" > requirements.txt
           cat requirements.txt
@@ -157,6 +162,21 @@ jobs:
           venv/bin/walletcheck selftest
           venv/bin/walletcheck tokens > tokens.txt
           grep -E "^Built-in list: [0-9]+ tokens" tokens.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets/
+      - name: Hash-pinned install (every file is checked against its hash, so a second index is safe here)
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python -m venv strict
+          strict/bin/pip install --no-cache-dir --require-hashes --extra-index-url https://test.pypi.org/simple/ \
+            -r "release-assets/requirements-sweep-$VERSION.txt"
+          strict/bin/pip check
+          test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
+          strict/bin/walletcheck selftest
+          strict/bin/python -c "import walletcheck_sweep"
 
   pypi:
     name: publish to PyPI
@@ -188,11 +208,86 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           python -m venv venv
-          for i in 1 2 3 4 5 6 7 8 9 10; do      # a new upload takes a moment to appear in the index
-            venv/bin/pip install "walletcheck[sweep]==$VERSION" && break
+          for i in $(seq 1 45); do               # a new upload can take minutes to appear in the index
+            venv/bin/pip install --no-cache-dir "walletcheck[sweep]==$VERSION" && break
             sleep 20
           done
+          venv/bin/pip show walletcheck          # stops here if the upload never appeared
           test "$(venv/bin/walletcheck --version)" = "walletcheck $VERSION"
           venv/bin/walletcheck selftest
           venv/bin/walletcheck tokens > tokens.txt
           grep -E "^Built-in list: [0-9]+ tokens" tokens.txt
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets/
+      - name: Hash-pinned install, as documented in docs/VERIFY.md
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python -m venv strict
+          strict/bin/pip install --no-cache-dir --require-hashes -r "release-assets/requirements-sweep-$VERSION.txt"
+          strict/bin/pip check
+          test "$(strict/bin/walletcheck --version)" = "walletcheck $VERSION"
+          strict/bin/walletcheck selftest
+          strict/bin/python -c "import walletcheck_sweep"
+
+  github-release:
+    name: attest the files and draft the GitHub Release
+    # after a successful upload: to PyPI for a version tag, to TestPyPI for a rehearsal
+    if: always() && needs.build.result == 'success' && (needs.pypi.result == 'success' || needs.testpypi.result == 'success')
+    needs: [build, pypi, testpypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write                    # create the draft release
+      id-token: write                    # sign the build provenance
+      attestations: write                # store it on GitHub
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: assets/
+      - name: The files are the ones that were built
+        run: cd assets && sha256sum --check SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: |
+            assets/*.whl
+            assets/*.tar.gz
+      - name: Check the provenance the way a user would
+        run: |
+          # built by this workflow, from exactly this tag (or branch, for a rehearsal)
+          for f in assets/*.whl assets/*.tar.gz; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+            echo "provenance verified: $f"
+          done
+      - name: Draft the GitHub Release (the maintainer reviews and publishes it)
+        if: github.ref_type == 'tag'
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "walletcheck $VERSION" --notes-file assets/RELEASE_NOTES.md \
+            assets/*.whl assets/*.tar.gz assets/SHA256SUMS assets/requirements-*.txt
+      - name: "Rehearsal: create the same draft, look at it, delete it"
+        if: github.ref_type != 'tag'
+        run: |
+          NAME="rehearsal-v$VERSION"
+          # rehearsal drafts never stay: remove this one when the step ends, and any left by a failed run
+          trap 'gh release delete "$NAME" --repo "$GITHUB_REPOSITORY" --yes || true' EXIT
+          gh release list --repo "$GITHUB_REPOSITORY" --json tagName,isDraft \
+            --jq '.[] | select(.isDraft and (.tagName | startswith("rehearsal-v"))) | .tagName' > old.txt
+          while read -r OLD; do gh release delete "$OLD" --repo "$GITHUB_REPOSITORY" --yes; done < old.txt
+          gh release create "$NAME" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "REHEARSAL walletcheck $VERSION" --notes-file assets/RELEASE_NOTES.md \
+            assets/*.whl assets/*.tar.gz assets/SHA256SUMS assets/requirements-*.txt
+          gh release view "$NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,name,assets \
+            --jq '"draft=\(.isDraft) \(.name)", .assets[].name' | tee view.txt
+          grep -qx "draft=true REHEARSAL walletcheck $VERSION" view.txt
+          for f in SHA256SUMS "requirements-$VERSION.txt" "requirements-sweep-$VERSION.txt" \
+                   "walletcheck-$VERSION-py3-none-any.whl" "walletcheck-$VERSION.tar.gz"; do
+            grep -qxF "$f" view.txt
+          done
+          test "$(wc -l < view.txt)" -eq 6        # exactly these five files, and not the notes file

@@ -1,0 +1,33 @@
+name: audit
+
+# Checks the pinned dependencies in the lockfiles against the public vulnerability database
+# (PyPI advisories). A failure means: refresh the lockfiles, see CONTRIBUTING.md.
+on:
+  schedule:
+    - cron: "41 5 1,15 * *"     # 05:41 UTC on the 1st and 15th of every month
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "requirements-lock.txt"
+      - "requirements-sweep-lock.txt"
+      - "pyproject.toml"
+      - ".github/workflows/audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install "pip-audit==2.10.1"
+      - name: Known vulnerabilities in the pinned dependencies
+        run: |
+          pip-audit --require-hashes --disable-pip -r requirements-lock.txt
+          pip-audit --require-hashes --disable-pip -r requirements-sweep-lock.txt

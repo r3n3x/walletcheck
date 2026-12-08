@@ -37,12 +37,26 @@ def test_default_permissions_are_read_only():
     assert "write" not in head
 
 
-def test_only_the_two_publish_jobs_can_prove_their_identity():
-    with_token = {name for name, text in jobs().items() if "id-token: write" in text}
-    assert with_token == {"testpypi", "pypi"}
+def test_write_permissions_are_limited_to_the_jobs_that_need_them():
+    expected = {"testpypi": ["id-token"],                                  # prove identity to TestPyPI
+                "pypi": ["id-token"],                                      # prove identity to PyPI
+                "github-release": ["contents", "id-token", "attestations"]}  # draft release, sign provenance
     for name, text in jobs().items():
         writes = re.findall(r"^\s+([\w-]+): write", text, re.M)
-        assert writes == (["id-token"] if name in with_token else []), name
+        assert writes == expected.get(name, []), name
+
+
+def test_github_releases_are_only_drafted_and_only_after_an_upload():
+    job = jobs()["github-release"]
+    assert "needs.pypi.result == 'success' || needs.testpypi.result == 'success'" in job
+    assert re.search(r"needs: \[build, pypi, testpypi\]", job)
+    creates = re.findall(r"gh release create.*?(?=\n\s+(?:gh |grep |- name|$))", job, re.S)
+    assert len(creates) == 2 and all("--draft" in c for c in creates)       # the maintainer publishes
+    assert "--verify-tag" in creates[0] and "if: github.ref_type == 'tag'" in job
+    assert "RELEASE_NOTES.md " not in job.replace("--notes-file assets/RELEASE_NOTES.md ", "")   # notes are text, not a file
+    assert "gh release delete" in job.split("Rehearsal")[1]                 # rehearsal drafts are removed
+    assert re.search(r'gh attestation verify "\$f" --repo "\$GITHUB_REPOSITORY" --source-ref "\$GITHUB_REF" \\\n'
+                     r'\s+--signer-workflow "\$GITHUB_REPOSITORY/.github/workflows/release.yml"', job)
 
 
 def test_real_upload_needs_a_version_tag_tests_and_the_protected_environment():

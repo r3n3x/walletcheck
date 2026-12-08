@@ -35,7 +35,7 @@ python3.13 -m venv ~/walletcheck-venv
 ~/walletcheck-venv/bin/walletcheck selftest       # should end with SELFTEST PASSED
 ```
 
-`-e` (editable) runs the code straight from `~/walletcheck`, so what you read is exactly what runs.
+`-e` (editable) runs the code straight from `~/walletcheck`, so what you read is exactly what runs. To also pin every dependency by hash, see [Verify a release](VERIFY.md#5-install-with-every-dependency-pinned-by-hash).
 
 *Option C: straight from GitHub (the newest code, possibly not released yet)*
 
