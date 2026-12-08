@@ -53,7 +53,7 @@ CI.
 ## Adding an EVM chain
 
 Add the chain to `EVM_CHAINS` at the top of `walletcheck.py` with at least two RPC endpoints from
-different providers, add its chain id to `EVM_CHAIN_IDS` in `walletcheck_sweep.py`, then add its tokens
+different providers (check them with `python tools/check_endpoints.py`, which also needs the chain id), add its chain id to `EVM_CHAIN_IDS` in `walletcheck_sweep.py`, then add its tokens
 to `tokens.csv` as above.
 
 ## License of contributions

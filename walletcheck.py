@@ -43,7 +43,7 @@ import sys
 import time
 import unicodedata
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 
 # Output verbosity: 0 = quiet (results only), 1 = normal, 2 = verbose (every address)
 VERBOSITY = 1
@@ -70,7 +70,7 @@ def banner(lines):
 EVM_CHAINS = {
     "ethereum": {
         "symbol": "ETH",
-        "rpcs": ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org", "https://eth.llamarpc.com"],
+        "rpcs": ["https://ethereum-rpc.publicnode.com", "https://rpc.mevblocker.io", "https://eth.drpc.org"],
         "tokens": {},           # filled from the token lists (see load_token_lists)
     },
     "arbitrum": {
@@ -751,30 +751,85 @@ def utxo_lookup(sess, fam, addr):
     return None
 
 
-def rpc_batch(sess, rpcs, calls):
-    """calls: list of (method, params). Returns list of results (None on per-call error)."""
-    payload = [{"jsonrpc": "2.0", "id": i, "method": m, "params": p} for i, (m, p) in enumerate(calls)]
-    for url in rpcs:
-        try:
-            r = sess.post(url, json=payload, timeout=30)
-            r.raise_for_status()
-            data = r.json()
-            if not isinstance(data, list):
-                continue
-            byid = {d.get("id"): d.get("result") for d in data}
-            return [byid.get(i) for i in range(len(calls))]
-        except Exception:
+RPC_SMALL_BATCH = 3      # every configured endpoint accepts batches of this size, also on free plans
+RE_HEX_QUANTITY = re.compile(r"0x[0-9a-fA-F]+\Z")
+# Calls whose answer is a number. A bare "0x" is not a number: it is treated as no answer, never as 0.
+RPC_QUANTITY_METHODS = {"eth_getBalance", "eth_getTransactionCount", "eth_chainId", "eth_blockNumber"}
+
+
+def _rpc_usable(method, result):
+    """Is this a real answer to the call? Anything else (null, false, 0, "", a list ...) is treated as
+    no answer, so that it can never be read as a zero balance."""
+    if not isinstance(result, str) or not result.startswith("0x"):
+        return False
+    return bool(RE_HEX_QUANTITY.match(result)) if method in RPC_QUANTITY_METHODS else True
+
+
+def _rpc_post(sess, url, calls, idx, results):
+    """Send the calls with the indexes `idx` to one endpoint as one batch and store what it answers
+    in `results`. Whatever it doesn't answer stays None. Returns "unreachable" if the endpoint could
+    not be reached at all, "refused" if it answered with an HTTP error or with no usable answer,
+    otherwise "ok"."""
+    payload = [{"jsonrpc": "2.0", "id": i, "method": calls[i][0], "params": calls[i][1]} for i in idx]
+    try:
+        r = sess.post(url, json=payload, timeout=30)
+    except Exception:
+        return "unreachable"
+    try:
+        r.raise_for_status()
+        data = r.json()
+    except Exception:
+        return "refused"                               # e.g. the batch is too large for this endpoint
+    wanted, answered = set(idx), 0
+    for d in data if isinstance(data, list) else []:
+        if not isinstance(d, dict) or d.get("error") is not None:
             continue
-    return None
+        i = d.get("id")
+        if isinstance(i, int) and not isinstance(i, bool) and i in wanted and _rpc_usable(calls[i][0], d.get("result")):
+            results[i] = d["result"]
+            answered += 1
+    return "ok" if answered else "refused"
+
+
+def rpc_batch(sess, rpcs, calls):
+    """calls: list of (method, params). Returns the list of results, with None for a call that no
+    endpoint answered, or None if no endpoint answered anything.
+
+    The whole batch goes to the first endpoint. Calls it didn't answer (endpoint down, rate limit,
+    batch refused) go to the next endpoint, and so on. What is still open after that is asked once
+    more in small batches, which every endpoint accepts. An unanswered call is never read as zero.
+
+    The number of requests is bounded: an endpoint that can't be reached is not asked again, and in
+    the small-batch round an endpoint is dropped as soon as one of its batches brings nothing."""
+    if not calls:
+        return []
+    results, dropped = [None] * len(calls), set()
+    for size in (len(calls), RPC_SMALL_BATCH):
+        small_round = size != len(calls) or len(calls) <= RPC_SMALL_BATCH
+        for url in rpcs:
+            missing = [i for i, v in enumerate(results) if v is None]
+            if not missing:
+                return results
+            if url in dropped:
+                continue
+            for k in range(0, len(missing), size):
+                outcome = _rpc_post(sess, url, calls, missing[k:k + size], results)
+                if outcome == "unreachable" or (outcome == "refused" and small_round):
+                    dropped.add(url)
+                    break
+                if k + size < len(missing):
+                    time.sleep(0.05)
+    return results if any(v is not None for v in results) else None
 
 
 def _hexint(v):
-    """Hex string -> int. A failed call (None) stays None; it is never coerced to 0."""
-    if v is None:
+    """Hex string -> int. A failed call (None) stays None, and so does anything that is not a hex
+    string: it is never coerced to 0. A bare "0x" is the empty answer of an eth_call and counts as 0."""
+    if not isinstance(v, str) or not v.startswith("0x"):
         return None
     try:
-        return int(v, 16) if v and v != "0x" else 0
-    except (TypeError, ValueError):
+        return int(v, 16) if v != "0x" else 0
+    except ValueError:
         return None
 
 
